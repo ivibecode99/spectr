@@ -1,0 +1,174 @@
+name: Build SPECTR firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  PIO_ENV: spectr-c3
+  CHIP: esp32c3
+  FLASH_MODE: dio
+  FLASH_FREQ: 80m
+  FLASH_SIZE: 4MB
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO + esptool
+        run: |
+          pip install --upgrade platformio esptool
+
+      - name: Build application firmware
+        run: pio run -e ${{ env.PIO_ENV }}
+
+      - name: Build filesystem image (WebUI assets)
+        run: pio run -e ${{ env.PIO_ENV }} -t buildfs
+
+      - name: Locate build artifacts
+        id: artifacts
+        run: |
+          BUILD_DIR=".pio/build/${{ env.PIO_ENV }}"
+          echo "build_dir=$BUILD_DIR" >> "$GITHUB_OUTPUT"
+          echo "Contents of $BUILD_DIR:"
+          ls -la "$BUILD_DIR"
+          for f in firmware.bin bootloader.bin partitions.bin littlefs.bin; do
+            if [ ! -s "$BUILD_DIR/$f" ]; then
+              echo "::error::Missing or empty required build artifact: $f"
+              exit 1
+            fi
+          done
+
+      - name: Locate boot_app0.bin (OTA partition selector)
+        id: bootapp0
+        run: |
+          CANDIDATE=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -n1)
+          if [ -z "$CANDIDATE" ]; then
+            echo "::error::boot_app0.bin not found in the installed Arduino-ESP32 framework package"
+            exit 1
+          fi
+          echo "Found boot_app0.bin at $CANDIDATE"
+          echo "path=$CANDIDATE" >> "$GITHUB_OUTPUT"
+
+      - name: Merge into factory installation image
+        run: |
+          BUILD_DIR="${{ steps.artifacts.outputs.build_dir }}"
+          BOOT_APP0="${{ steps.bootapp0.outputs.path }}"
+          mkdir -p dist
+          esptool --chip ${{ env.CHIP }} merge-bin \
+            -o dist/spectr-c3-factory.bin \
+            --flash-mode ${{ env.FLASH_MODE }} \
+            --flash-freq ${{ env.FLASH_FREQ }} \
+            --flash-size ${{ env.FLASH_SIZE }} \
+            0x0      "$BUILD_DIR/bootloader.bin" \
+            0x8000   "$BUILD_DIR/partitions.bin" \
+            0xe000   "$BOOT_APP0" \
+            0x10000  "$BUILD_DIR/firmware.bin" \
+            0x310000 "$BUILD_DIR/littlefs.bin"
+
+          cp "$BUILD_DIR/firmware.bin" dist/firmware.bin
+
+      - name: Validate factory image
+        run: |
+          SIZE=$(stat -c%s dist/spectr-c3-factory.bin)
+          echo "Factory image size: $SIZE bytes"
+          if [ "$SIZE" -lt 200000 ]; then
+            echo "::error::Factory image looks too small ($SIZE bytes) — merge likely failed"
+            exit 1
+          fi
+          # Factory image must not exceed the flash size declared above.
+          MAXSIZE=$((4*1024*1024))
+          if [ "$SIZE" -gt "$MAXSIZE" ]; then
+            echo "::error::Factory image ($SIZE bytes) exceeds declared flash size ($MAXSIZE bytes)"
+            exit 1
+          fi
+
+      - name: Generate ESP Web Tools manifest
+        run: |
+          VERSION=$(cat VERSION | tr -d '[:space:]')
+          cat > dist/manifest.json <<EOF
+          {
+            "name": "SPECTR",
+            "version": "${VERSION}",
+            "home_assistant_domain": "esphome",
+            "funding_url": "",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32-C3",
+                "parts": [
+                  { "path": "spectr-c3-factory.bin", "offset": 0 }
+                ]
+              }
+            ]
+          }
+          EOF
+          cat dist/manifest.json
+
+      - name: Assemble GitHub Pages site
+        run: |
+          mkdir -p site
+          cp dist/spectr-c3-factory.bin site/
+          cp dist/firmware.bin site/
+          cp dist/manifest.json site/
+          cp installer/index.html site/
+          cp installer/style.css site/ 2>/dev/null || true
+          echo "Final site contents:"
+          ls -la site
+
+      - name: Verify installer references resolve
+        run: |
+          for f in spectr-c3-factory.bin manifest.json index.html; do
+            if [ ! -s "site/$f" ]; then
+              echo "::error::site/$f is missing from the deployed directory structure"
+              exit 1
+            fi
+          done
+
+      - name: Upload build artifact (firmware)
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectr-firmware
+          path: |
+            dist/spectr-c3-factory.bin
+            dist/firmware.bin
+            dist/manifest.json
+          retention-days: 30
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -185,7 +185,7 @@ static void registerSignatureRoutes() {
             CustomSignature cs;
             strncpy(cs.label, json["label"] | "", sizeof(cs.label) - 1);
             strncpy(cs.matchSubstr, json["matchSubstr"] | "", sizeof(cs.matchSubstr) - 1);
-            cs.radio = (String(json["radio"] | "ble") == "wifi") ? RadioType::WIFI_AP : RadioType::BLE;
+            cs.radio = (String(json["radio"] | "ble") == "wifi") ? RadioType::RADIO_WIFI : RadioType::RADIO_BLE;
             String oui = json["oui"] | "";
             if (oui.length()) {
                 unsigned int b0, b1, b2;
@@ -199,9 +199,13 @@ static void registerSignatureRoutes() {
         });
     g_server.addHandler(add);
 
-    g_server.on("^\\/api\\/signatures\\/([0-9]+)$", HTTP_DELETE, [](AsyncWebServerRequest* req) {
+    // Plain query-param form rather than a /signatures/:index regex route —
+    // avoids pulling in ASYNCWEBSERVER_REGEX (std::regex) just for one
+    // endpoint's path parameter.
+    g_server.on("/api/signatures", HTTP_DELETE, [](AsyncWebServerRequest* req) {
         if (!authOk(req)) return;
-        int idx = req->pathArg(0).toInt();
+        if (!req->hasParam("index")) { sendJson(req, "{\"ok\":false}", 400); return; }
+        int idx = req->getParam("index")->value().toInt();
         bool ok = device_intel::removeCustomSignature(idx);
         sendJson(req, String("{\"ok\":") + (ok ? "true" : "false") + "}");
     });
@@ -272,6 +276,11 @@ static void registerNetRoutes() {
         if (!authOk(req)) return;
         if (!req->hasParam("url")) { sendJson(req, "{\"ok\":false}", 400); return; }
         sendJson(req, net_utils::httpHeadersJson(req->getParam("url")->value()));
+    });
+    g_server.on("/api/net/oui", HTTP_GET, [](AsyncWebServerRequest* req) {
+        if (!authOk(req)) return;
+        if (!req->hasParam("mac")) { sendJson(req, "{\"ok\":false}", 400); return; }
+        sendJson(req, net_utils::ouiLookupJson(req->getParam("mac")->value()));
     });
 }
 

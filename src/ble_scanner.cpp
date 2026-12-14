@@ -30,12 +30,13 @@ static int allocSlot(const uint8_t addr[6]) {
     return oldest;
 }
 
-class ScanCallbacks : public NimBLEScanCallbacks {
-    void onResult(const NimBLEAdvertisedDevice* adv) override {
+class ScanCallbacks : public NimBLEAdvertisedDeviceCallbacks {
+    void onResult(NimBLEAdvertisedDevice* adv) override {
         uint8_t addr[6];
-        const uint8_t* src = adv->getAddress().getBase()->val;
-        // NimBLE stores address little-endian; normalize to standard
-        // display order (most-significant octet first) like the Wi-Fi side.
+        const uint8_t* src = adv->getAddress().getNative();
+        // NimBLE stores the native address little-endian; normalize to
+        // standard display order (most-significant octet first), matching
+        // NimBLEAddress::toString()'s own byte order and the Wi-Fi side.
         for (int i = 0; i < 6; i++) addr[i] = src[5 - i];
 
         uint32_t now = millis();
@@ -91,23 +92,27 @@ class ScanCallbacks : public NimBLEScanCallbacks {
             snprintf(detail, sizeof(detail), "%s  %ddBm  %s",
                       d.name[0] ? d.name : "(no name)", d.rssi,
                       device_intel::classToString(d.devClass));
-            g_events.add(EventSeverity::INFO, RadioType::BLE, "New BLE device observed", detail);
+            g_events.add(EventSeverity::INFO, RadioType::RADIO_BLE, "New BLE device observed", detail);
         }
     }
 
-    void onScanEnd(const NimBLEScanResults& results, int reason) override {
-        g_active = false;
-    }
 };
 
 static ScanCallbacks g_callbacks;
+
+// NimBLE 1.4's async start() takes a plain function pointer, not a
+// std::function/lambda-with-capture, so scan-end just flips this flag;
+// main.cpp's scheduler polls scanActive() rather than waiting on a promise.
+static void onScanComplete(NimBLEScanResults results) {
+    g_active = false;
+}
 
 void begin() {
     for (auto& d : g_devs) d = BleDeviceRecord{};
     NimBLEDevice::init("");
     NimBLEDevice::setPower(ESP_PWR_LVL_P3);
     g_scan = NimBLEDevice::getScan();
-    g_scan->setScanCallbacks(&g_callbacks, false);
+    g_scan->setAdvertisedDeviceCallbacks(&g_callbacks, false /*wantDuplicates*/);
     g_scan->setActiveScan(true);
     g_scan->setInterval(97);
     g_scan->setWindow(37);
@@ -117,7 +122,7 @@ void begin() {
 void startScanWindow() {
     if (g_active) return;
     g_active = true;
-    g_scan->start(BLE_SCAN_WINDOW_MS / 1000, false, true);
+    g_scan->start(BLE_SCAN_WINDOW_MS / 1000, onScanComplete, false /*is_continue*/);
 }
 
 void stopScanWindow() {

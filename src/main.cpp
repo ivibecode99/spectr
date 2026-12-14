@@ -31,7 +31,7 @@ static void startAp() {
     String ssid = s.apSsid[0] ? String(s.apSsid) : (String(SPECTR_AP_SSID_PREFIX) + String((uint32_t)(ESP.getEfuseMac() & 0xFFFF), HEX));
     WiFi.softAPConfig(SPECTR_AP_IP, SPECTR_AP_GATEWAY, SPECTR_AP_SUBNET);
     WiFi.softAP(ssid.c_str(), s.apPassword, s.apChannel, s.apHidden ? 1 : 0);
-    g_events.add(EventSeverity::INFO, RadioType::WIFI_AP, "SPECTR access point started", ssid.c_str());
+    g_events.add(EventSeverity::INFO, RadioType::RADIO_WIFI, "SPECTR access point started", ssid.c_str());
 }
 
 void setup() {
@@ -54,7 +54,7 @@ void setup() {
         net_utils::uplinkConnect(); // best-effort; tools report if it fails
     }
 
-    g_events.add(EventSeverity::INFO, RadioType::WIFI_AP, "SPECTR ready", "WebUI at http://192.168.4.1");
+    g_events.add(EventSeverity::INFO, RadioType::RADIO_WIFI, "SPECTR ready", "WebUI at http://192.168.4.1");
     Serial.println("Ready. WebUI: http://192.168.4.1");
 
     g_phase = Phase::WIFI_SCAN;

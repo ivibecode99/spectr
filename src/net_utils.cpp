@@ -1,5 +1,6 @@
 #include "net_utils.h"
 #include "storage.h"
+#include "oui_database.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ESP32Ping.h>
@@ -90,9 +91,9 @@ String pingJson(const String& host, uint8_t count) {
     bool ok = Ping.ping(host.c_str(), count);
     String out = "{\"ok\":" + String(ok ? "true" : "false");
     if (ok) {
+        // ESP32Ping only exposes the average round-trip time, not per-packet
+        // min/max — a library limitation, not something SPECTR is hiding.
         out += ",\"avgMs\":" + String(Ping.averageTime());
-        out += ",\"minMs\":" + String(Ping.minTime());
-        out += ",\"maxMs\":" + String(Ping.maxTime());
     } else {
         out += ",\"error\":\"Host unreachable or ICMP blocked\"";
     }
@@ -108,7 +109,16 @@ String httpHeadersJson(const String& url) {
     if (!http.begin(url)) {
         return "{\"ok\":false,\"error\":\"Invalid URL\"}";
     }
-    http.collectHeaderNames(nullptr, 0); // collect all
+    // HTTPClient requires naming headers to collect up front (no "collect
+    // all" wildcard in this library) — this covers the common/diagnostically
+    // useful response headers.
+    static const char* kHeaders[] = {
+        "Content-Type", "Content-Length", "Server", "Date", "Last-Modified",
+        "ETag", "Cache-Control", "Set-Cookie", "Location", "X-Powered-By",
+        "Strict-Transport-Security", "Content-Security-Policy",
+        "Access-Control-Allow-Origin", "Vary", "Connection",
+    };
+    http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
     int code = http.sendRequest("HEAD");
     String out = "{\"ok\":true,\"status\":" + String(code) + ",\"headers\":[";
     bool first = true;
@@ -148,6 +158,20 @@ String portReferenceJson() {
         out += "{\"port\":" + String(table[i][0]) + ",\"proto\":\"" + table[i][1] + "\",\"service\":\"" + table[i][2] + "\"}";
     }
     out += "]";
+    return out;
+}
+
+String ouiLookupJson(const String& macOrPrefix) {
+    unsigned int b0, b1, b2;
+    if (sscanf(macOrPrefix.c_str(), "%02x:%02x:%02x", &b0, &b1, &b2) != 3 &&
+        sscanf(macOrPrefix.c_str(), "%02x-%02x-%02x", &b0, &b1, &b2) != 3 &&
+        sscanf(macOrPrefix.c_str(), "%02x%02x%02x", &b0, &b1, &b2) != 3) {
+        return "{\"ok\":false,\"error\":\"Enter at least the first 3 octets, e.g. AA:BB:CC\"}";
+    }
+    uint8_t mac[6] = { (uint8_t)b0, (uint8_t)b1, (uint8_t)b2, 0, 0, 0 };
+    const char* vendor = oui_lookup(mac);
+    String out = "{\"ok\":true,\"randomized\":" + String(oui_is_randomized(mac) ? "true" : "false");
+    out += ",\"vendor\":\"" + String(vendor ? vendor : "") + "\"}";
     return out;
 }
 

@@ -11,7 +11,7 @@ struct CustomSignature {
     char matchSubstr[24] = {0};   // matched against name (BLE) or SSID (Wi-Fi), case-insensitive, empty = skip
     uint8_t matchOui[3] = {0};    // matched against first 3 MAC bytes, all-zero = skip
     bool hasOui = false;
-    RadioType radio = RadioType::BLE;
+    RadioType radio = RadioType::RADIO_BLE;
 };
 
 // ---- Device Intelligence engine ----

@@ -33,4 +33,6 @@
 #define DEAUTH_BURST_THRESHOLD     6       // frames in window -> alert
 
 #define NVS_NAMESPACE  "spectr"
-#define FW_VERSION     SPECTR_VERSION
+// Keep in sync with the top-level VERSION file (CI reads that file for the
+// ESP Web Tools manifest; this is the value compiled into the binary).
+#define FW_VERSION     "1.0.0"

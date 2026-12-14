@@ -4,7 +4,10 @@
 
 // ---- Shared record types used across wifi_scanner / ble_scanner / device_intel ----
 
-enum class RadioType : uint8_t { WIFI_AP, BLE };
+// Prefixed (RADIO_*) because Arduino's WiFi.h #defines WIFI_AP as a macro
+// for WIFI_MODE_AP, which would otherwise mangle this enum value wherever
+// WiFi.h is included (see the Confidence enum's C_ prefix, same reason).
+enum class RadioType : uint8_t { RADIO_WIFI, RADIO_BLE };
 
 enum class DeviceClass : uint8_t {
     UNKNOWN = 0,
@@ -29,7 +32,10 @@ enum class DeviceClass : uint8_t {
 
 // Confidence is always heuristic — SPECTR never claims certainty about
 // device identity. See docs/DETECTION_METHODOLOGY.md.
-enum class Confidence : uint8_t { NONE = 0, LOW, MEDIUM, HIGH };
+// Prefixed (not plain LOW/HIGH/MEDIUM) because Arduino.h's esp32-hal-gpio.h
+// #defines LOW and HIGH as digitalWrite() pin-state macros, which would
+// otherwise silently mangle this enum wherever Arduino.h is included first.
+enum class Confidence : uint8_t { C_NONE = 0, C_LOW, C_MEDIUM, C_HIGH };
 
 struct RssiSample {
     int8_t rssi;
@@ -55,7 +61,7 @@ struct WifiApRecord {
     bool evilTwinSuspect = false;
     bool duplicateSuspect = false;
     DeviceClass devClass = DeviceClass::WIFI_ROUTER;
-    Confidence classConfidence = Confidence::NONE;
+    Confidence classConfidence = Confidence::C_NONE;
     bool favorite = false;
     bool ignored = false;
     char note[MAX_NOTE_LEN] = {0};
@@ -84,7 +90,7 @@ struct BleDeviceRecord {
     uint16_t companyId = 0xFFFF;
     char serviceUuids[96] = {0}; // comma-joined short list
     DeviceClass devClass = DeviceClass::UNKNOWN;
-    Confidence classConfidence = Confidence::NONE;
+    Confidence classConfidence = Confidence::C_NONE;
     bool connectable = false;
     bool paired = false;        // observed via GATT inspection, if authorized
     bool favorite = false;
@@ -107,7 +113,7 @@ struct SecurityEvent {
     uint32_t id = 0;
     uint32_t t = 0;
     EventSeverity sev = EventSeverity::INFO;
-    RadioType radio = RadioType::WIFI_AP;
+    RadioType radio = RadioType::RADIO_WIFI;
     char summary[80] = {0};
     char detail[96] = {0};
 };

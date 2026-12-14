@@ -109,7 +109,7 @@ void pollScan() {
         if (isNew) {
             char detail[96];
             snprintf(detail, sizeof(detail), "%s  ch%u  %ddBm", ap.hidden ? "(hidden)" : ap.ssid, ap.channel, ap.rssi);
-            g_events.add(EventSeverity::INFO, RadioType::WIFI_AP, "New Wi-Fi AP observed", detail);
+            g_events.add(EventSeverity::INFO, RadioType::RADIO_WIFI, "New Wi-Fi AP observed", detail);
         }
     }
     reEvaluateDuplicates();
@@ -156,7 +156,7 @@ static void IRAM_ATTR promiscuousCb(void* buf, wifi_promiscuous_pkt_type_t type)
                 char detail[96];
                 snprintf(detail, sizeof(detail), "%u deauth/disassoc frames in %us near \"%s\"",
                           ap.deauthInWindow, DEAUTH_BURST_WINDOW_MS / 1000, ap.hidden ? "(hidden)" : ap.ssid);
-                g_events.add(EventSeverity::ALERT, RadioType::WIFI_AP, "Deauth burst detected", detail);
+                g_events.add(EventSeverity::ALERT, RadioType::RADIO_WIFI, "Deauth burst detected", detail);
             }
         }
     } else if (subtype == 0x08 /*beacon*/) {

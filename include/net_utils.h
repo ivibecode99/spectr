@@ -25,5 +25,6 @@ String dnsLookupJson(const String& hostname);
 String pingJson(const String& host, uint8_t count);
 String httpHeadersJson(const String& url); // GET headers from a user-specified, authorized endpoint
 String portReferenceJson();    // static well-known-ports table
+String ouiLookupJson(const String& macOrPrefix); // vendor lookup for the Utilities tab
 
 } // namespace net_utils

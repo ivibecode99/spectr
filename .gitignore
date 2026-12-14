@@ -1,0 +1,6 @@
+.pio/
+.vscode/
+dist/
+site/
+*.bin
+.DS_Store

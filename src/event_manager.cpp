@@ -56,7 +56,7 @@ String EventManager::toJson(size_t max) const {
         out += "{\"id\":" + String(tmp[i].id);
         out += ",\"t\":" + String(tmp[i].t);
         out += ",\"sev\":\"" + String(sevStr(tmp[i].sev)) + "\"";
-        out += ",\"radio\":\"" + String(tmp[i].radio == RadioType::WIFI_AP ? "wifi" : "ble") + "\"";
+        out += ",\"radio\":\"" + String(tmp[i].radio == RadioType::RADIO_WIFI ? "wifi" : "ble") + "\"";
         out += ",\"summary\":\"" + String(tmp[i].summary) + "\"";
         out += ",\"detail\":\"" + String(tmp[i].detail) + "\"}";
     }
@@ -70,7 +70,7 @@ String EventManager::toCsv() const {
     size_t n = getRecent(tmp, MAX_EVENTS);
     for (size_t i = 0; i < n; i++) {
         out += String(tmp[i].id) + "," + String(tmp[i].t) + "," + sevStr(tmp[i].sev) + ",";
-        out += (tmp[i].radio == RadioType::WIFI_AP ? "wifi" : "ble");
+        out += (tmp[i].radio == RadioType::RADIO_WIFI ? "wifi" : "ble");
         out += ",\"" + String(tmp[i].summary) + "\",\"" + String(tmp[i].detail) + "\"\n";
     }
     return out;

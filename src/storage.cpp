@@ -106,7 +106,7 @@ String exportConfigJson() {
         o["label"] = tmp[i].label;
         o["matchSubstr"] = tmp[i].matchSubstr;
         o["hasOui"] = tmp[i].hasOui;
-        o["radio"] = tmp[i].radio == RadioType::WIFI_AP ? "wifi" : "ble";
+        o["radio"] = tmp[i].radio == RadioType::RADIO_WIFI ? "wifi" : "ble";
         char ouiStr[10];
         snprintf(ouiStr, sizeof(ouiStr), "%02X:%02X:%02X", tmp[i].matchOui[0], tmp[i].matchOui[1], tmp[i].matchOui[2]);
         o["oui"] = ouiStr;
@@ -141,7 +141,7 @@ bool importConfigJson(const String& json) {
             strncpy(cs.label, o["label"] | "", sizeof(cs.label) - 1);
             strncpy(cs.matchSubstr, o["matchSubstr"] | "", sizeof(cs.matchSubstr) - 1);
             cs.hasOui = o["hasOui"] | false;
-            cs.radio = (strcmp(o["radio"] | "ble", "wifi") == 0) ? RadioType::WIFI_AP : RadioType::BLE;
+            cs.radio = (strcmp(o["radio"] | "ble", "wifi") == 0) ? RadioType::RADIO_WIFI : RadioType::RADIO_BLE;
             String oui = o["oui"] | "";
             unsigned int b0, b1, b2;
             if (sscanf(oui.c_str(), "%02x:%02x:%02x", &b0, &b1, &b2) == 3) {

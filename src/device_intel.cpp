@@ -23,19 +23,19 @@ void begin() {
 void classifyWifiAp(WifiApRecord& ap) {
     // Custom user signatures take priority.
     for (auto& s : g_custom) {
-        if (!s.used || s.radio != RadioType::WIFI_AP) continue;
+        if (!s.used || s.radio != RadioType::RADIO_WIFI) continue;
         bool nameHit = s.matchSubstr[0] && containsCI(ap.ssid, s.matchSubstr);
         bool ouiHit = s.hasOui && ap.bssid[0] == s.matchOui[0] && ap.bssid[1] == s.matchOui[1] && ap.bssid[2] == s.matchOui[2];
         if (nameHit || ouiHit) {
             ap.devClass = DeviceClass::CUSTOM_SIGNATURE;
-            ap.classConfidence = Confidence::HIGH;
+            ap.classConfidence = Confidence::C_HIGH;
             return;
         }
     }
 
     if (ap.hidden) {
         ap.devClass = DeviceClass::WIFI_HIDDEN;
-        ap.classConfidence = Confidence::HIGH; // "hidden" itself is a direct observation, not a guess
+        ap.classConfidence = Confidence::C_HIGH; // "hidden" itself is a direct observation, not a guess
     }
 
     const char* vendor = oui_lookup(ap.bssid);
@@ -53,7 +53,7 @@ void classifyWifiAp(WifiApRecord& ap) {
     for (auto& k : kwTable) {
         if (containsCI(ap.ssid, k.kw)) {
             ap.devClass = k.cls;
-            ap.classConfidence = Confidence::MEDIUM;
+            ap.classConfidence = Confidence::C_MEDIUM;
             return;
         }
     }
@@ -64,13 +64,13 @@ void classifyWifiAp(WifiApRecord& ap) {
         // (captive-portal demo, another SPECTR unit, a Marauder-style
         // device, etc) rather than a commercial AP.
         ap.devClass = DeviceClass::ESP32_DEVICE;
-        ap.classConfidence = (ap.encType == 0 /* OPEN */) ? Confidence::MEDIUM : Confidence::LOW;
+        ap.classConfidence = (ap.encType == 0 /* OPEN */) ? Confidence::C_MEDIUM : Confidence::C_LOW;
         return;
     }
 
     if (!ap.hidden) {
         ap.devClass = DeviceClass::WIFI_ROUTER;
-        if (ap.classConfidence == Confidence::NONE) ap.classConfidence = Confidence::LOW;
+        if (ap.classConfidence == Confidence::C_NONE) ap.classConfidence = Confidence::C_LOW;
     }
 }
 
@@ -84,13 +84,13 @@ static const uint16_t CID_TILE_INC  = 0x00C4;
 
 void classifyBle(BleDeviceRecord& dev) {
     for (auto& s : g_custom) {
-        if (!s.used || s.radio != RadioType::BLE) continue;
+        if (!s.used || s.radio != RadioType::RADIO_BLE) continue;
         bool nameHit = s.matchSubstr[0] && containsCI(dev.name, s.matchSubstr);
         bool ouiHit = s.hasOui && !oui_is_randomized(dev.addr) &&
                       dev.addr[0] == s.matchOui[0] && dev.addr[1] == s.matchOui[1] && dev.addr[2] == s.matchOui[2];
         if (nameHit || ouiHit) {
             dev.devClass = DeviceClass::CUSTOM_SIGNATURE;
-            dev.classConfidence = Confidence::HIGH;
+            dev.classConfidence = Confidence::C_HIGH;
             return;
         }
     }
@@ -115,7 +115,7 @@ void classifyBle(BleDeviceRecord& dev) {
     for (auto& n : nameTable) {
         if (containsCI(dev.name, n.kw)) {
             dev.devClass = n.cls;
-            dev.classConfidence = Confidence::MEDIUM;
+            dev.classConfidence = Confidence::C_MEDIUM;
             return;
         }
     }
@@ -134,30 +134,30 @@ void classifyBle(BleDeviceRecord& dev) {
             uint8_t firstByte = 0;
             if (sscanf(dev.manufData, "%2hhx", &firstByte) == 1 && firstByte == 0x12) {
                 dev.devClass = DeviceClass::APPLE_AIRTAG;
-                dev.classConfidence = Confidence::MEDIUM;
+                dev.classConfidence = Confidence::C_MEDIUM;
                 return;
             }
         }
         dev.devClass = DeviceClass::PHONE_OR_LAPTOP; // generic "an Apple device"
-        dev.classConfidence = Confidence::LOW;
+        dev.classConfidence = Confidence::C_LOW;
         return;
     }
 
     if (dev.companyId == CID_SAMSUNG) {
         dev.devClass = DeviceClass::SAMSUNG_SMARTTAG;
-        dev.classConfidence = Confidence::LOW; // Samsung's own phones/buds also use this CID
+        dev.classConfidence = Confidence::C_LOW; // Samsung's own phones/buds also use this CID
         return;
     }
 
     if (dev.companyId == CID_TILE_INC) {
         dev.devClass = DeviceClass::TILE_TRACKER;
-        dev.classConfidence = Confidence::MEDIUM;
+        dev.classConfidence = Confidence::C_MEDIUM;
         return;
     }
 
     if (dev.companyId == CID_GOOGLE || dev.companyId == CID_MICROSOFT) {
         dev.devClass = DeviceClass::PHONE_OR_LAPTOP;
-        dev.classConfidence = Confidence::LOW;
+        dev.classConfidence = Confidence::C_LOW;
         return;
     }
 
@@ -167,7 +167,7 @@ void classifyBle(BleDeviceRecord& dev) {
     if (containsCI(dev.serviceUuids, "6e400001")) {
         if (dev.devClass == DeviceClass::UNKNOWN) {
             dev.devClass = DeviceClass::ESP32_DEVICE;
-            dev.classConfidence = Confidence::LOW;
+            dev.classConfidence = Confidence::C_LOW;
         }
         return;
     }
@@ -177,17 +177,17 @@ void classifyBle(BleDeviceRecord& dev) {
         if (vendor) {
             if (containsCI(vendor, "espressif")) {
                 dev.devClass = DeviceClass::ESP32_DEVICE;
-                dev.classConfidence = Confidence::LOW;
+                dev.classConfidence = Confidence::C_LOW;
                 return;
             }
             dev.devClass = DeviceClass::IOT_DEVICE;
-            dev.classConfidence = Confidence::LOW;
+            dev.classConfidence = Confidence::C_LOW;
             return;
         }
     }
 
     dev.devClass = DeviceClass::UNKNOWN;
-    dev.classConfidence = Confidence::NONE;
+    dev.classConfidence = Confidence::C_NONE;
 }
 
 const char* classToString(DeviceClass c) {
@@ -215,9 +215,9 @@ const char* classToString(DeviceClass c) {
 
 const char* confidenceToString(Confidence c) {
     switch (c) {
-        case Confidence::HIGH: return "high";
-        case Confidence::MEDIUM: return "medium";
-        case Confidence::LOW: return "low";
+        case Confidence::C_HIGH: return "high";
+        case Confidence::C_MEDIUM: return "medium";
+        case Confidence::C_LOW: return "low";
         default: return "none";
     }
 }
@@ -263,7 +263,7 @@ String customSignaturesToJson() {
         out += ",\"matchSubstr\":\"" + String(g_custom[i].matchSubstr) + "\"";
         out += ",\"hasOui\":" + String(g_custom[i].hasOui ? "true" : "false");
         out += ",\"oui\":\"" + String(ouiStr) + "\"";
-        out += ",\"radio\":\"" + String(g_custom[i].radio == RadioType::WIFI_AP ? "wifi" : "ble") + "\"}";
+        out += ",\"radio\":\"" + String(g_custom[i].radio == RadioType::RADIO_WIFI ? "wifi" : "ble") + "\"}";
     }
     out += "]";
     return out;
