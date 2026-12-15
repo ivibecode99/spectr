@@ -1,5 +1,5 @@
 # SPECTR
-
+password: 1234 - network name: SPECTR-XXXX
 **Wireless Security & Intelligence** — a passive Wi-Fi/BLE monitoring and
 device-intelligence firmware for the ESP32-C3 SuperMini, with a browser-based
 WebUI and no additional hardware required.
